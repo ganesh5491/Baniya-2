@@ -1,5 +1,37 @@
 {
-  "expenses": [],
+  "expenses": [
+    {
+      "id": "1",
+      "expenseNumber": "EXP-00001",
+      "date": "2025-12-10",
+      "expenseAccount": "Automobile Expense",
+      "amount": 1222,
+      "currency": "INR",
+      "paidThrough": "Undeposited Funds",
+      "expenseType": "services",
+      "sac": "776t",
+      "vendorId": "",
+      "vendorName": "",
+      "gstTreatment": "Overseas",
+      "sourceOfSupply": "Daman and Diu",
+      "destinationOfSupply": "[LA] - Lakshadweep",
+      "reverseCharge": true,
+      "tax": "exempt",
+      "taxAmount": 0,
+      "amountIs": "tax_exclusive",
+      "invoiceNumber": "7678",
+      "notes": "7t778",
+      "customerId": "2",
+      "customerName": "Ashtvinayak Education Society",
+      "reportingTags": [],
+      "isBillable": false,
+      "status": "recorded",
+      "attachments": [],
+      "createdAt": "2025-12-10T07:41:29.496Z",
+      "updatedAt": "2025-12-10T07:41:29.496Z",
+      "createdTime": "2025-12-10T07:41:29.496Z"
+    }
+  ],
   "mileageRecords": [],
   "mileageSettings": {
     "associateEmployeesToExpenses": false,
@@ -7,6 +39,6 @@
     "defaultUnit": "km",
     "mileageRates": []
   },
-  "nextExpenseId": 1,
+  "nextExpenseId": 2,
   "nextMileageId": 1
 }
