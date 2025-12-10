@@ -12,6 +12,7 @@ const SALES_ORDERS_FILE = path.join(DATA_DIR, "salesOrders.json");
 const INVOICES_FILE = path.join(DATA_DIR, "invoices.json");
 const VENDORS_FILE = path.join(DATA_DIR, "vendors.json");
 const DELIVERY_CHALLANS_FILE = path.join(DATA_DIR, "deliveryChallans.json");
+const EXPENSES_FILE = path.join(DATA_DIR, "expenses.json");
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -138,6 +139,36 @@ function writeDeliveryChallansData(data: any) {
 
 function generateChallanNumber(num: number): string {
   return `DC-${String(num).padStart(5, '0')}`;
+}
+
+function readExpensesData() {
+  ensureDataDir();
+  if (!fs.existsSync(EXPENSES_FILE)) {
+    const defaultData = {
+      expenses: [],
+      mileageRecords: [],
+      mileageSettings: {
+        associateEmployeesToExpenses: false,
+        defaultMileageCategory: "Fuel/Mileage Expense",
+        defaultUnit: "km",
+        mileageRates: []
+      },
+      nextExpenseId: 1,
+      nextMileageId: 1
+    };
+    fs.writeFileSync(EXPENSES_FILE, JSON.stringify(defaultData, null, 2));
+    return defaultData;
+  }
+  return JSON.parse(fs.readFileSync(EXPENSES_FILE, "utf-8"));
+}
+
+function writeExpensesData(data: any) {
+  ensureDataDir();
+  fs.writeFileSync(EXPENSES_FILE, JSON.stringify(data, null, 2));
+}
+
+function generateExpenseNumber(num: number): string {
+  return `EXP-${String(num).padStart(5, '0')}`;
 }
 
 export async function registerRoutes(
@@ -1662,6 +1693,292 @@ export async function registerRoutes(
     } catch (error) {
       console.error('Error converting to invoice:', error);
       res.status(500).json({ success: false, message: "Failed to convert to invoice" });
+    }
+  });
+
+  // Expenses API
+  app.get("/api/expenses", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const sortBy = req.query.sortBy as string || 'createdTime';
+      const sortOrder = req.query.sortOrder as string || 'desc';
+      
+      let expenses = [...data.expenses];
+      
+      expenses.sort((a: any, b: any) => {
+        let aVal = a[sortBy];
+        let bVal = b[sortBy];
+        if (sortBy === 'amount') {
+          aVal = parseFloat(aVal) || 0;
+          bVal = parseFloat(bVal) || 0;
+        }
+        if (sortOrder === 'desc') {
+          return aVal > bVal ? -1 : 1;
+        }
+        return aVal > bVal ? 1 : -1;
+      });
+      
+      res.json({ success: true, data: expenses });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.get("/api/expenses/:id", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const expense = data.expenses.find((e: any) => e.id === req.params.id);
+      if (!expense) {
+        return res.status(404).json({ success: false, message: "Expense not found" });
+      }
+      res.json({ success: true, data: expense });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to fetch expense" });
+    }
+  });
+
+  app.post("/api/expenses", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const now = new Date().toISOString();
+      const expenseNumber = generateExpenseNumber(data.nextExpenseId);
+      
+      const newExpense = {
+        id: String(data.nextExpenseId),
+        expenseNumber,
+        date: req.body.date || new Date().toISOString().split('T')[0],
+        expenseAccount: req.body.expenseAccount || '',
+        amount: req.body.amount || 0,
+        currency: req.body.currency || 'INR',
+        paidThrough: req.body.paidThrough || '',
+        expenseType: req.body.expenseType || 'services',
+        sac: req.body.sac || '',
+        vendorId: req.body.vendorId || '',
+        vendorName: req.body.vendorName || '',
+        gstTreatment: req.body.gstTreatment || '',
+        sourceOfSupply: req.body.sourceOfSupply || '',
+        destinationOfSupply: req.body.destinationOfSupply || '',
+        reverseCharge: req.body.reverseCharge || false,
+        tax: req.body.tax || '',
+        taxAmount: req.body.taxAmount || 0,
+        amountIs: req.body.amountIs || 'tax_exclusive',
+        invoiceNumber: req.body.invoiceNumber || '',
+        notes: req.body.notes || '',
+        customerId: req.body.customerId || '',
+        customerName: req.body.customerName || '',
+        reportingTags: req.body.reportingTags || [],
+        isBillable: req.body.isBillable || false,
+        status: req.body.status || 'recorded',
+        attachments: req.body.attachments || [],
+        createdAt: now,
+        updatedAt: now,
+        createdTime: now
+      };
+      
+      data.expenses.unshift(newExpense);
+      data.nextExpenseId += 1;
+      writeExpensesData(data);
+      
+      res.status(201).json({ success: true, data: newExpense });
+    } catch (error) {
+      console.error('Error creating expense:', error);
+      res.status(500).json({ success: false, message: "Failed to create expense" });
+    }
+  });
+
+  app.put("/api/expenses/:id", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const index = data.expenses.findIndex((e: any) => e.id === req.params.id);
+      
+      if (index === -1) {
+        return res.status(404).json({ success: false, message: "Expense not found" });
+      }
+      
+      data.expenses[index] = {
+        ...data.expenses[index],
+        ...req.body,
+        id: data.expenses[index].id,
+        expenseNumber: data.expenses[index].expenseNumber,
+        createdAt: data.expenses[index].createdAt,
+        updatedAt: new Date().toISOString()
+      };
+      
+      writeExpensesData(data);
+      res.json({ success: true, data: data.expenses[index] });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to update expense" });
+    }
+  });
+
+  app.delete("/api/expenses/:id", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const index = data.expenses.findIndex((e: any) => e.id === req.params.id);
+      
+      if (index === -1) {
+        return res.status(404).json({ success: false, message: "Expense not found" });
+      }
+      
+      data.expenses.splice(index, 1);
+      writeExpensesData(data);
+      
+      res.json({ success: true, message: "Expense deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to delete expense" });
+    }
+  });
+
+  // Mileage API
+  app.get("/api/mileage", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      res.json({ success: true, data: data.mileageRecords });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to fetch mileage records" });
+    }
+  });
+
+  app.post("/api/mileage", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const now = new Date().toISOString();
+      
+      const newMileage = {
+        id: String(data.nextMileageId),
+        date: req.body.date || new Date().toISOString().split('T')[0],
+        employee: req.body.employee || '',
+        calculationMethod: req.body.calculationMethod || 'distance_travelled',
+        distance: req.body.distance || 0,
+        unit: req.body.unit || 'km',
+        startOdometer: req.body.startOdometer || 0,
+        endOdometer: req.body.endOdometer || 0,
+        amount: req.body.amount || 0,
+        currency: req.body.currency || 'INR',
+        paidThrough: req.body.paidThrough || '',
+        vendorId: req.body.vendorId || '',
+        vendorName: req.body.vendorName || '',
+        invoiceNumber: req.body.invoiceNumber || '',
+        notes: req.body.notes || '',
+        customerId: req.body.customerId || '',
+        customerName: req.body.customerName || '',
+        reportingTags: req.body.reportingTags || [],
+        status: 'recorded',
+        createdAt: now,
+        updatedAt: now
+      };
+      
+      data.mileageRecords.unshift(newMileage);
+      data.nextMileageId += 1;
+      writeExpensesData(data);
+      
+      res.status(201).json({ success: true, data: newMileage });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to create mileage record" });
+    }
+  });
+
+  app.delete("/api/mileage/:id", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const index = data.mileageRecords.findIndex((m: any) => m.id === req.params.id);
+      
+      if (index === -1) {
+        return res.status(404).json({ success: false, message: "Mileage record not found" });
+      }
+      
+      data.mileageRecords.splice(index, 1);
+      writeExpensesData(data);
+      
+      res.json({ success: true, message: "Mileage record deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to delete mileage record" });
+    }
+  });
+
+  // Mileage Settings API
+  app.get("/api/mileage-settings", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      res.json({ success: true, data: data.mileageSettings });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to fetch mileage settings" });
+    }
+  });
+
+  app.put("/api/mileage-settings", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      data.mileageSettings = {
+        ...data.mileageSettings,
+        ...req.body
+      };
+      writeExpensesData(data);
+      res.json({ success: true, data: data.mileageSettings });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to update mileage settings" });
+    }
+  });
+
+  app.post("/api/mileage-settings/rates", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const newRate = {
+        id: String(Date.now()),
+        startDate: req.body.startDate,
+        rate: req.body.rate,
+        currency: req.body.currency || 'INR'
+      };
+      data.mileageSettings.mileageRates.push(newRate);
+      writeExpensesData(data);
+      res.status(201).json({ success: true, data: newRate });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to add mileage rate" });
+    }
+  });
+
+  app.delete("/api/mileage-settings/rates/:id", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const index = data.mileageSettings.mileageRates.findIndex((r: any) => r.id === req.params.id);
+      
+      if (index === -1) {
+        return res.status(404).json({ success: false, message: "Mileage rate not found" });
+      }
+      
+      data.mileageSettings.mileageRates.splice(index, 1);
+      writeExpensesData(data);
+      
+      res.json({ success: true, message: "Mileage rate deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to delete mileage rate" });
+    }
+  });
+
+  // Bulk import expenses
+  app.post("/api/expenses/import", (req: Request, res: Response) => {
+    try {
+      const data = readExpensesData();
+      const importedExpenses = req.body.expenses || [];
+      const now = new Date().toISOString();
+      
+      const newExpenses = importedExpenses.map((expense: any, index: number) => ({
+        id: String(data.nextExpenseId + index),
+        expenseNumber: generateExpenseNumber(data.nextExpenseId + index),
+        ...expense,
+        status: 'recorded',
+        createdAt: now,
+        updatedAt: now,
+        createdTime: now
+      }));
+      
+      data.expenses = [...newExpenses, ...data.expenses];
+      data.nextExpenseId += importedExpenses.length;
+      writeExpensesData(data);
+      
+      res.status(201).json({ success: true, data: newExpenses, message: `${newExpenses.length} expenses imported successfully` });
+    } catch (error) {
+      res.status(500).json({ success: false, message: "Failed to import expenses" });
     }
   });
 

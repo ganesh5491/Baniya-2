@@ -1,0 +1,12 @@
+{
+  "expenses": [],
+  "mileageRecords": [],
+  "mileageSettings": {
+    "associateEmployeesToExpenses": false,
+    "defaultMileageCategory": "Fuel/Mileage Expense",
+    "defaultUnit": "km",
+    "mileageRates": []
+  },
+  "nextExpenseId": 1,
+  "nextMileageId": 1
+}
